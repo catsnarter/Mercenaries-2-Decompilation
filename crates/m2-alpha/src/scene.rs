@@ -3129,7 +3129,7 @@ impl Scene {
             "hero: {hero} jumps {:.2} m under {:.1} m/s² ({:.2} m/s up), turns {:.0} deg/s",
             motion.jump_height,
             motion.gravity,
-            motion.jump_speed(),
+            motion.takeoff_speed(),
             motion.max_rotation
         );
         // Carrying someone, her template's carry paces.

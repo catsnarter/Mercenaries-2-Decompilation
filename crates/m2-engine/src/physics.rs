@@ -9701,6 +9701,10 @@ impl Physics {
         dt: f32,
     ) {
         let mut vertical = character.velocity.y;
+        // Under gravity alone: falling, or leaving the ground. A speed
+        // handed in off the ground is a caller driving the vertical itself
+        // (a swimmer, who adds back the gravity taken off).
+        let free_arc = jump.is_none() || character.grounded;
         // A velocity just set holds for this step as it is (0x8217A2D0
         // with +0x250 set).
         let held = character.hold > 0.0;
@@ -9732,7 +9736,17 @@ impl Physics {
             character.wall = None;
             return;
         }
-        let desired = Vec3::new(walk.x, 0.0, walk.z) * dt + Vec3::Y * (vertical * dt);
+        // The step's rise or fall at its average vertical speed, which is
+        // exact under constant gravity: a jump then reaches its height and
+        // lands on time at any frame rate. Moving at the step's end speed
+        // (as before) took about v·dt/2 off every jump, 5% at 52 fps.
+        // Port engineering, not the 360's.
+        let rise = if held || !free_arc {
+            vertical
+        } else {
+            vertical + character.gravity * dt * 0.5
+        };
+        let desired = Vec3::new(walk.x, 0.0, walk.z) * dt + Vec3::Y * (rise * dt);
         let shape = r::Capsule::new_y(character.half_height(), character.radius);
         let mut hits: Vec<(r::ColliderHandle, Vec3, Vec3)> = Vec::new();
         let controller = KinematicCharacterController {
@@ -11794,6 +11808,46 @@ mod tests {
         walk(&p, &mut c, Vec3::ZERO, 2.0);
         assert!(c.grounded);
         assert!(c.position.y.abs() < 0.1, "{}", c.position.y);
+    }
+
+    /// A standing jump rises to v²/2g and lands after 2v/g at the game's
+    /// 60 Hz tick, the 360's 30 Hz step and 52 Hz: the step moves at its
+    /// average vertical speed. Before, moving at the step's end speed lost
+    /// about v·dt/2 of height (0.952 m of 1.0 at 60 Hz, 0.907 m at 30).
+    /// Far shorter steps are not tested: the first one rises less than the
+    /// controller's ground snap and the game never takes them.
+    #[test]
+    fn a_jump_reaches_its_height_at_any_frame_rate() {
+        let (g, v) = (16.5_f32, (2.0_f32 * 16.5).sqrt());
+        let (height, air) = (v * v / (2.0 * g), 2.0 * v / g);
+        for fps in [30.0_f32, 52.0, 60.0] {
+            let dt = 1.0 / fps;
+            let mut p = ready();
+            p.step(dt);
+            let mut c = Character::new(Vec3::ZERO);
+            c.gravity = g;
+            for _ in 0..30 {
+                p.move_character(&mut c, Vec3::ZERO, None, dt);
+            }
+            assert!(c.grounded, "{fps} fps: settled");
+            let ground = c.position.y;
+            p.move_character(&mut c, Vec3::ZERO, Some(v), dt);
+            let (mut peak, mut steps) = (c.position.y - ground, 1);
+            while !c.grounded && steps < 400 {
+                p.move_character(&mut c, Vec3::ZERO, None, dt);
+                peak = peak.max(c.position.y - ground);
+                steps += 1;
+            }
+            assert!(
+                (peak - height).abs() < height * 0.01 + 0.005,
+                "{fps} fps: peak {peak} of {height}"
+            );
+            let t = steps as f32 * dt;
+            assert!(
+                (t - air).abs() <= 1.5 * dt + 0.01,
+                "{fps} fps: {t} s in the air, {air} s wanted"
+            );
+        }
     }
 
     /// From the 360 code (0x82179ED0 sets the proxy's velocity and +0x250;

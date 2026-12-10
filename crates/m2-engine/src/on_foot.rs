@@ -398,6 +398,22 @@ impl FallWatch {
     }
 }
 
+/// How much higher than its `JumpHeight` a standing jump rises in the PC
+/// game ([`HumanMotion::takeoff_speed`]).
+///
+/// From footage (PC 1.1, stock, measured 2026-12-09 from a per-frame camera
+/// trace: 69 s at about 52 fps, Mattias, three standing jumps): peaks of
+/// 1.143 to 1.145 m and 0.75 to 0.77 s in the air, a parabola fit giving
+/// 6.1 to 6.2 m/s up and 15.8 to 16.1 m/s² down. His record has
+/// `JumpHeight` 1.0 and `Gravity` 16.5; the gravity and his run and sprint
+/// paces match it. So the arc is the record's gravity from a take-off of
+/// about 6.13 m/s, not the 5.74 m/s `sqrt(2 g h)` gives.
+///
+/// Why is not known, and it disagrees with the 360's traced jumping state
+/// ([`HumanMotion::jump_speed`]); the PC build may differ from the 360.
+/// One recording, one hero, standing jumps only.
+pub const PC_JUMP_HEIGHT_SCALE: f32 = 1.144;
+
 impl Default for HumanMotion {
     fn default() -> Self {
         Self {
@@ -490,6 +506,13 @@ impl HumanMotion {
     /// gravity, unless it already rises faster.
     pub fn jump_speed(&self) -> f32 {
         (2.0 * self.gravity.abs() * self.jump_height.abs()).sqrt()
+    }
+
+    /// The upward speed the port's jumps take off at, m/s: [`Self::jump_speed`]
+    /// for a jump [`PC_JUMP_HEIGHT_SCALE`] times its `JumpHeight`, so the
+    /// arc peaks where the PC game's does.
+    pub fn takeoff_speed(&self) -> f32 {
+        (2.0 * self.gravity.abs() * self.jump_height.abs() * PC_JUMP_HEIGHT_SCALE).sqrt()
     }
 
     /// The on-ground state's full speed, m/s: the larger of the run and
@@ -1088,6 +1111,24 @@ mod tests {
         assert!((2.0 * v / m.gravity - 0.696).abs() < 1e-3);
         assert_eq!(m.full_speed(), 12.0);
         assert_eq!(HumanMotion::default().full_speed(), 5.0);
+    }
+
+    /// From footage (PC 1.1): with `JumpHeight` 1.0 and `Gravity` 16.5 a
+    /// standing jump takes off at about 6.13 m/s, peaks at 1.144 m and is
+    /// in the air about 0.74 s (measured 0.75 to 0.77 s from a camera
+    /// trace, which also counts the landing).
+    #[test]
+    fn a_jump_takes_off_as_hard_as_the_pc_games() {
+        let m = jennifer();
+        assert_eq!((m.jump_height, m.gravity), (1.0, 16.5));
+        let v = m.takeoff_speed();
+        assert!((v - 6.14).abs() < 0.02, "{v}");
+        let peak = v * v / (2.0 * m.gravity);
+        assert!((peak - 1.144).abs() < 1e-3, "{peak}");
+        let air = 2.0 * v / m.gravity;
+        assert!((0.73..0.77).contains(&air), "{air}");
+        // The 360's traced rule is kept beside it, lower.
+        assert!(m.jump_speed() < v);
     }
 
     #[test]

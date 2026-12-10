@@ -395,12 +395,19 @@ layered clip it plays takes `UpperBody` over `LowerBody`, as the rows say.
 
 **Jump and landing** · Animation/movement · P2
 
-1. **Original:** *Unknown.* `_HumanPhysics` holds more fields than the
-   three read as speeds (`crates/m2-engine/src/tuning.rs`). None has been
-   identified as jump height or gravity.
-2. **Ours:** Take-off at 4 m/s, about 0.8 m high
-   (`crates/m2-alpha/src/player.rs:27`, invented). Gravity is 9.81
-   (`crates/m2-engine/src/physics.rs:43`, assumed). The jump clips play
+1. **Original:** The 360's jumping state takes off at `sqrt(2 g h)` from
+   `_HumanPhysics` `JumpHeight` and `Gravity` (traced, `on_foot.rs`
+   `jump_speed`). **Measured on PC 1.1** (fork, 2026-12-09, camera trace at
+   about 52 fps, Mattias, `JumpHeight` 1.0, `Gravity` 16.5, three standing
+   jumps): peak 1.143 to 1.145 m, 0.75 to 0.77 s in the air, gravity fit
+   15.8 to 16.1 m/s², take-off fit 6.1 to 6.2 m/s. So the PC arc is the
+   record's gravity from about 6.13 m/s, 14% higher than `sqrt(2 g h)`
+   gives. Why is not known; the PC build may differ from the 360.
+2. **Ours (fork):** Take-off at `takeoff_speed`, `sqrt(2 g h × 1.144)`
+   (`PC_JUMP_HEIGHT_SCALE`, From footage), under the record's gravity.
+   The character step now moves at its average vertical speed, so the arc
+   is exact at any frame rate; it used to lose about v·dt/2 (0.945 m of
+   1.0 at 52 fps). Before the fork, `main` reached about 0.95 m. The jump clips play
    as authored, feet on her origin: the 360's action driver keeps the
    root of an action whose row isn't `Driven` (weight 1, see
    [animation-events.md](animation-events.md)), and no jump row is
@@ -408,11 +415,13 @@ layered clip it plays takes `UpperBody` over `LowerBody`, as the rows say.
    up to 0.26 m off the ground in the take-off (`jumppose` example; #1054).
    Landing hands back 0.1 s before its clip ends (`player.rs:32`,
    invented).
-3. **Difference:** Jump height, airtime and landing timing may differ.
+3. **Difference:** Standing jump height and airtime now match the PC
+   measurement. Running jumps and landing timing are not measured yet.
    Playtest 4 called the jump "a stiff 45-degree pose". Later rounds
    changed it, and it hasn't been rechecked against footage since.
-4. **Likely cause:** Local to the jump, but with the same root as M1:
-   the controller's constants are invented.
+4. **Likely cause:** Of the 14%, unknown. Guesses only: a step at
+   take-off speed before gravity acts (would give about 5 to 10%), or a
+   different gravity in the jumping state's own sum.
 5. **Evidence:** Footage: jump arcs, which can be measured from frames
    against objects of known size. Data: the unidentified `_HumanPhysics`
    fields. 360 code: the character controller's jump.

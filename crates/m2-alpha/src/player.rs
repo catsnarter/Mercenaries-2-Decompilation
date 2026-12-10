@@ -1778,7 +1778,7 @@ impl Player {
         }
         let (windup_started, launch) =
             self.jump_step(intent.jump, bashing, walking.length_squared(), dt);
-        let jump = launch.then(|| self.motion.jump_speed());
+        let jump = launch.then(|| self.motion.takeoff_speed());
         physics.move_character(&mut self.character, wanted, jump, dt);
         // A fall that hurts: the 360 measures it from where she left the
         // ground, and by her template's limits it costs her health and
@@ -3312,8 +3312,10 @@ mod tests {
         assert!(sliding);
         assert!((aim_slid - 7.8).abs() < 0.6, "{aim_slid}");
         assert!((crouched - 1.5).abs() < 0.05, "{crouched}");
-        assert!((top - 1.0).abs() < 0.06, "{top}");
-        assert!((air - 0.70).abs() < 0.05, "{air}");
+        // From footage (PC 1.1, `on_foot::PC_JUMP_HEIGHT_SCALE`): a
+        // standing jump peaks at 1.143 to 1.145 m, 0.75 to 0.77 s up.
+        assert!((top - 1.144).abs() < 0.02, "{top}");
+        assert!((air - 0.76).abs() < 0.03, "{air}");
         assert!((0.3..0.45).contains(&turn), "{turn}");
         assert!(to_run < 0.15, "{to_run}");
         assert!((slid - 1.5).abs() < 0.3, "{slid}");
